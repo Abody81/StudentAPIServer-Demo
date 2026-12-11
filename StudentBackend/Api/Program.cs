@@ -17,6 +17,9 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
+    using var scope = app.Services.CreateScope();
+    await DataSeeder.SeedAsync(scope.ServiceProvider);
+
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
