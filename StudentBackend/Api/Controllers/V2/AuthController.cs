@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using StudentApi.Backend.Settings;
 using StudentBackend.Infrastructure;
+using StudentBackend.Api.Support;
 using StudentShared.Requests;
 using StudentShared.Responses;
 
@@ -31,25 +32,6 @@ ILogger<AuthController> logger) : ControllerBase
         return Convert.ToBase64String(bytes);
     }
 
-    private static string MaskEmail(string email)
-    {
-        var at = email.IndexOf('@');
-        if (at <= 0) return "***";   // no '@' or no local part
-
-        // local part of 3 chars or fewer: show stars only
-        if (at <= 3)
-            return string.Concat("***".AsSpan(), email.AsSpan(at));
-
-        // keep the first 2 chars, then one '*' per remaining local char
-        return string.Create(email.Length, (email, at), static (span, state) =>
-        {
-            var (src, atIdx) = state;
-            src.AsSpan(0, 2).CopyTo(span);          // "al"
-            span.Slice(2, atIdx - 2).Fill('*');     // "******"
-            src.AsSpan(atIdx).CopyTo(span[atIdx..]); // "@gmail.com"
-        });
-    }
-
     [HttpPost("login")]
     [EnableRateLimiting("AuthLimiter")]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
@@ -60,7 +42,7 @@ ILogger<AuthController> logger) : ControllerBase
 
         if (user == null)
         {
-            logger.LogWarning("Login FAILED: unknown email {MaskedEmail} from {IP}", MaskEmail(request.Email), ip);
+            logger.LogWarning("Login FAILED: unknown email {MaskedEmail} from {IP}", EmailMasker.Mask(request.Email), ip);
             return Unauthorized("Invalid credentials");
         }
 
@@ -69,7 +51,7 @@ ILogger<AuthController> logger) : ControllerBase
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
             logger.LogWarning("Login FAILED: invalid password for user {UserId} ({MaskedEmail}) from {IP}",
-                user.Id, MaskEmail(user.Email ?? request.Email), ip);
+                user.Id, EmailMasker.Mask(user.Email ?? request.Email), ip);
             return Unauthorized("Invalid credentials");
         }
 
@@ -161,11 +143,8 @@ ILogger<AuthController> logger) : ControllerBase
         var updateResult = await userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)
         {
-            var errors = string.Join("; ",
-                updateResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
-
             logger.LogError("Logout persist FAILED for user {UserId}: {Errors}",
-                user.Id, errors);
+                user.Id, updateResult.ToErrorSummary());
             return StatusCode(StatusCodes.Status500InternalServerError,
                 "Logout failed, please try again.");
         }
@@ -219,11 +198,8 @@ ILogger<AuthController> logger) : ControllerBase
             // Same spirit as EnsureSucceeded() in the seeder, but on a
             // request path we abort issuance instead of crashing: log the
             // Identity error codes (never the token itself) and bail out.
-            var errors = string.Join("; ",
-                updateResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
-
             logger.LogError("Token persist FAILED for user {UserId}: {Errors}",
-                user.Id, errors);
+                user.Id, updateResult.ToErrorSummary());
             return null;
         }
 

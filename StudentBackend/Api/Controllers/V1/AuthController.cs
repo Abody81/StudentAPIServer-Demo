@@ -12,6 +12,7 @@ using Asp.Versioning;
 using Microsoft.Extensions.Options;
 using StudentApi.Backend.Settings;
 using Microsoft.AspNetCore.RateLimiting;
+using StudentBackend.Api.Support;
 
 namespace StudentBackend.API.Controllers.V1;
 
@@ -31,25 +32,6 @@ public class AuthController(IOptions<JwtSettings> jwtSettings, ILogger<AuthContr
         return Convert.ToBase64String(bytes);
     }
 
-
-    private static string MaskEmail(string email)
-    {
-        var at = email.IndexOf('@');
-        if (at <= 0) return "***";   // no '@' or no local part
-
-        // local part of 3 chars or fewer: show stars only
-        if (at <= 3)
-            return string.Concat("***".AsSpan(), email.AsSpan(at));
-
-        // keep the first 2 chars, then one '*' per remaining local char
-        return string.Create(email.Length, (email, at), static (span, state) =>
-        {
-            var (src, atIdx) = state;
-            src.AsSpan(0, 2).CopyTo(span);          // "al"
-            span.Slice(2, atIdx - 2).Fill('*');     // "******"
-            src.AsSpan(atIdx).CopyTo(span[atIdx..]); // "@gmail.com"
-        });
-    }
 
     private LoginResponse IssueNewToken(Student student)
     {
@@ -108,7 +90,7 @@ public class AuthController(IOptions<JwtSettings> jwtSettings, ILogger<AuthContr
 
         if (student == null)
         {
-            logger.LogWarning("Login FAILED: unknown email {MaskedEmail} from {IP}", MaskEmail(request.Email), ip);
+            logger.LogWarning("Login FAILED: unknown email {MaskedEmail} from {IP}", EmailMasker.Mask(request.Email), ip);
             return Unauthorized("Invalid credentials");
         }
 
@@ -118,7 +100,7 @@ public class AuthController(IOptions<JwtSettings> jwtSettings, ILogger<AuthContr
         if (!isValidPassword)
         {
             logger.LogWarning("Login FAILED: invalid password for user {UserId} ({MaskedEmail}) from {IP}",
-                student.Id, MaskEmail(student.Email), ip);
+                student.Id, EmailMasker.Mask(student.Email), ip);
             return Unauthorized("Invalid credentials");
         }
 

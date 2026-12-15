@@ -6,17 +6,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StudentBackend.Entities;
 using StudentBackend.Infrastructure;
+using StudentBackend.Api.Support;
 using StudentShared;
 using StudentShared.Requests;
 using System.Security.Claims;
 
 namespace StudentBackend.Api.Controllers.V2;
 
-/// <summary>
-/// V2 student management, backed by ASP.NET Core Identity + EF Core
-/// (PostgreSQL) instead of the in-memory V1 <see cref="Student"/> list.
-/// One person, one id: the Student profile's key IS the Identity user id.
-/// </summary>
 [ApiVersion("2.0")]
 [ApiController]
 [Authorize]
@@ -34,16 +30,7 @@ public class StudentsController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<StudentDto>>> GetAllStudents()
     {
-        // Admins have no Student profile, so only student accounts can
-        // appear here. Emails live on the Identity user, hence the join.
-        // An empty database returns 200 with an empty list, not 404.
-        var students = await db.Students
-            .AsNoTracking()
-            .Join(db.Users.AsNoTracking(),
-                s => s.StudentId,
-                u => u.Id,
-                (s, u) => ToDto(s, u.Email!))
-            .ToListAsync();
+        var students = await QueryStudents().ToListAsync();
 
         return Ok(students);
     }
@@ -53,15 +40,8 @@ public class StudentsController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<StudentDto>>> GetPassedStudents()
     {
-        // Same pass rule as V1 (Grade >= 50). An empty result returns
-        // 200 with an empty list, not 404.
-        var passed = await db.Students
-            .AsNoTracking()
+        var passed = await QueryStudents()
             .Where(s => s.Grade >= 50)
-            .Join(db.Users.AsNoTracking(),
-                s => s.StudentId,
-                u => u.Id,
-                (s, u) => ToDto(s, u.Email!))
             .ToListAsync();
 
         return Ok(passed);
@@ -73,8 +53,6 @@ public class StudentsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<double>> GetAverageGrade()
     {
-        // AverageAsync over an empty table throws on the SQL side,
-        // so existence is checked first.
         if (!await db.Students.AsNoTracking().AnyAsync())
         {
             return NotFound("No students found.");
@@ -107,20 +85,12 @@ public class StudentsController(
 
         if (!authResult.Succeeded)
         {
-            // Authorization violation: a non-owner student trying to read
-            // another user's record is a security signal worth an audit line.
             logger.LogWarning("Access denied: user {Actor} tried to read student {StudentId}", Actor, id);
             return Forbid();
         }
 
-        var student = await db.Students
-            .AsNoTracking()
-            .Where(s => s.StudentId == id)
-            .Join(db.Users.AsNoTracking(),
-                s => s.StudentId,
-                u => u.Id,
-                (s, u) => ToDto(s, u.Email!))
-            .FirstOrDefaultAsync();
+        var student = await QueryStudents()
+            .SingleOrDefaultAsync(s => s.Id == id);
 
         if (student is null)
         {
@@ -135,37 +105,18 @@ public class StudentsController(
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentRequest request)
+    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentV2Request request)
     {
-        // Same data rules as V1.
         if (string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
-            logger.LogWarning("Student create REJECTED: invalid data by user {Actor}", Actor);
             return BadRequest("Invalid student data.");
         }
 
-        // Admins have no Student profile, so creating one here would
-        // corrupt the data shape. This endpoint is for Student accounts.
-        if (!string.Equals(request.Role, "Student", StringComparison.OrdinalIgnoreCase))
-        {
-            logger.LogWarning("Student create REJECTED: non-student role '{Role}' by user {Actor}",
-                request.Role, Actor);
-            return BadRequest("Only the Student role can be created here.");
-        }
-
-        // Uniqueness through UserManager so Identity's own email
-        // normalization decides what counts as "the same" address.
         if (await userManager.FindByEmailAsync(request.Email) is not null)
         {
-            logger.LogWarning("Student create REJECTED: duplicate email {MaskedEmail} by user {Actor}",
-                MaskEmail(request.Email), Actor);
             return Conflict($"An account with email '{request.Email}' already exists.");
         }
 
-        // Two linked records (Identity account + Student profile) must be
-        // created atomically: an account without a profile would break every
-        // read endpoint above. Identity saves through the same scoped
-        // DbContext, so its saves join this transaction too.
         await using var transaction = await db.Database.BeginTransactionAsync();
 
         var user = new AppUser
@@ -180,22 +131,16 @@ public class StudentsController(
         {
             // Identity error codes only - the password itself must never
             // appear in the logs.
-            var errors = string.Join("; ",
-                createResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
-
             logger.LogError("Student create FAILED: identity rejected account for {MaskedEmail}: {Errors}",
-                MaskEmail(request.Email), errors);
+                EmailMasker.Mask(request.Email), createResult.ToErrorSummary());
             return BadRequest("The account could not be created. Check the request data.");
         }
 
         var roleResult = await userManager.AddToRoleAsync(user, "Student");
         if (!roleResult.Succeeded)
         {
-            var errors = string.Join("; ",
-                roleResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
-
             logger.LogError("Student create FAILED: role assignment failed for {MaskedEmail}: {Errors}",
-                MaskEmail(request.Email), errors);
+                EmailMasker.Mask(request.Email), roleResult.ToErrorSummary());
             return StatusCode(StatusCodes.Status500InternalServerError,
                 "The account could not be created, please try again.");
         }
@@ -232,16 +177,13 @@ public class StudentsController(
     {
         if (id == Guid.Empty || string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
-            logger.LogWarning("Student update REJECTED: invalid data (id {StudentId}) by user {Actor}", id, Actor);
             return BadRequest("Invalid student data.");
         }
 
         // Tracked query on purpose: this entity is modified and saved.
-        var student = await db.Students.FirstOrDefaultAsync(s => s.StudentId == id);
+        var student = await db.Students.SingleOrDefaultAsync(s => s.StudentId == id);
         if (student is null)
         {
-            // Updating a non-existent id can be probing.
-            logger.LogWarning("Student update REJECTED: id {StudentId} not found - user {Actor}", id, Actor);
             return NotFound($"Student with ID {id} not found.");
         }
 
@@ -263,7 +205,7 @@ public class StudentsController(
             .AsNoTracking()
             .Where(u => u.Id == id)
             .Select(u => u.Email!)
-            .FirstAsync();
+            .SingleAsync();
 
         return Ok(ToDto(student, email));
     }
@@ -277,22 +219,15 @@ public class StudentsController(
     {
         if (id == Guid.Empty)
         {
-            logger.LogWarning("Student delete REJECTED: invalid id {StudentId} by user {Actor}", id, Actor);
             return BadRequest($"Not accepted ID {id}");
         }
 
-        // Tracked on purpose: the profile is removed below.
-        var student = await db.Students.FirstOrDefaultAsync(s => s.StudentId == id);
+        var student = await db.Students.SingleOrDefaultAsync(s => s.StudentId == id);
         if (student is null)
         {
-            // Deleting a non-existent id can be probing. Admin accounts have
-            // no Student profile, so this also refuses to delete admins here.
-            logger.LogWarning("Student delete REJECTED: id {StudentId} not found - user {Actor}", id, Actor);
             return NotFound($"Student with ID {id} not found.");
         }
 
-        // The account and its profile must disappear together: a profile
-        // without its Identity account would break every read endpoint.
         await using var transaction = await db.Database.BeginTransactionAsync();
 
         var user = await userManager.FindByIdAsync(id.ToString());
@@ -312,16 +247,12 @@ public class StudentsController(
         if (!deleteResult.Succeeded)
         {
             // Identity error codes only; nothing is committed.
-            var errors = string.Join("; ",
-                deleteResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
-
             logger.LogError("Student delete FAILED: identity refused to delete {StudentId}: {Errors}",
-                id, errors);
+                id, deleteResult.ToErrorSummary());
             return StatusCode(StatusCodes.Status500InternalServerError,
                 "The account could not be deleted, please try again.");
         }
 
-        // Both records staged: now the removal becomes permanent.
         await transaction.CommitAsync();
 
         logger.LogInformation("Student deleted: {StudentId} {Name} by user {Actor}",
@@ -347,22 +278,26 @@ public class StudentsController(
     private string Actor =>
         $"{User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous"} ({User.FindFirstValue(ClaimTypes.Role) ?? "no-role"})";
 
-    // Same masking rule as the auth controller: emails stay recognizable
-    // in the audit trail without spreading full PII through logs.
-    private static string MaskEmail(string email)
+    // EF-safe projection shared by the read endpoints: a direct
+    // new-expression translates fully to SQL, unlike a method call,
+    // which EF Core cannot translate inside a Join. The inner join is
+    // intentional: every Student profile must have an Identity account.
+    private IQueryable<StudentDto> QueryStudents()
     {
-        var at = email.IndexOf('@');
-        if (at <= 0) return "***";
-
-        if (at <= 3)
-            return string.Concat("***".AsSpan(), email.AsSpan(at));
-
-        return string.Create(email.Length, (email, at), static (span, state) =>
-        {
-            var (src, atIdx) = state;
-            src.AsSpan(0, 2).CopyTo(span);
-            span.Slice(2, atIdx - 2).Fill('*');
-            src.AsSpan(atIdx).CopyTo(span[atIdx..]);
-        });
+        return db.Students
+            .AsNoTracking()
+            .Join(
+                db.Users.AsNoTracking(),
+                s => s.StudentId,
+                u => u.Id,
+                (s, u) => new StudentDto
+                {
+                    Id = s.StudentId,
+                    Name = s.Name,
+                    Age = s.Age,
+                    Grade = s.Grade,
+                    Email = u.Email!,
+                    Role = "Student"
+                });
     }
 }
