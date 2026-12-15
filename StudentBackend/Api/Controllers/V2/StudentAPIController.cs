@@ -223,6 +223,51 @@ public class StudentsController(
             ToDto(student, user.Email!));
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id}", Name = "V2_UpdateStudent")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StudentDto>> UpdateStudent(Guid id, UpdateStudentRequest request)
+    {
+        if (id == Guid.Empty || string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
+        {
+            logger.LogWarning("Student update REJECTED: invalid data (id {StudentId}) by user {Actor}", id, Actor);
+            return BadRequest("Invalid student data.");
+        }
+
+        // Tracked query on purpose: this entity is modified and saved.
+        var student = await db.Students.FirstOrDefaultAsync(s => s.StudentId == id);
+        if (student is null)
+        {
+            // Updating a non-existent id can be probing.
+            logger.LogWarning("Student update REJECTED: id {StudentId} not found - user {Actor}", id, Actor);
+            return NotFound($"Student with ID {id} not found.");
+        }
+
+        // Only Name, Age and Grade change here. Email, password and role
+        // belong to the Identity account and are never touched by updates.
+        var (oldName, oldAge, oldGrade) = (student.Name, student.Age, student.Grade);
+
+        student.Name = request.Name;
+        student.Age = request.Age;
+        student.Grade = request.Grade;
+
+        await db.SaveChangesAsync();
+
+        logger.LogInformation(
+            "Student updated: {StudentId} by user {Actor} - name: {OldName} -> {NewName}, age: {OldAge} -> {NewAge}, grade: {OldGrade} -> {NewGrade}",
+            id, Actor, oldName, student.Name, oldAge, student.Age, oldGrade, student.Grade);
+
+        var email = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => u.Email!)
+            .FirstAsync();
+
+        return Ok(ToDto(student, email));
+    }
+
     // This controller manages Student accounts only: the role is constant,
     // which also avoids a GetRolesAsync call per student inside loops.
     private static StudentDto ToDto(Student s, string email) => new()
