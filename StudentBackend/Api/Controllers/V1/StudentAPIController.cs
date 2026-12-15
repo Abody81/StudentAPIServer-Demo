@@ -6,14 +6,13 @@ using System.Security.Claims;
 using StudentShared;
 using StudentShared.Requests;
 using StudentApi.Backend.Models;
-using System.Security.Cryptography.X509Certificates;
-using Microsoft.IdentityModel.Tokens;
-namespace StudentBackend.API.Controllers
+
+namespace StudentBackend.API.Controllers.V1
 {
     [Authorize]
     [ApiController]
     [EnableRateLimiting("ApiLimiter")]
-    [Route("api/Students")]
+    [Route("api/[controller]")]
     public class StudentsController(
         IAuthorizationService authorizationService,
         ILogger<StudentsController> logger) : ControllerBase

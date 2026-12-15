@@ -8,12 +8,14 @@ using StudentShared.Requests;
 using System.Security.Cryptography;
 using StudentShared.Responses;
 using StudentApi.Backend.Models;
+using Asp.Versioning;
 using Microsoft.Extensions.Options;
 using StudentApi.Backend.Settings;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace StudentBackend.API.Controllers;
+namespace StudentBackend.API.Controllers.V1;
 
+[ApiVersion("1.0", Deprecated = true)]
 [ApiController]
 [Route("api/[controller]")]
 [EnableRateLimiting("ApiLimiter")]
