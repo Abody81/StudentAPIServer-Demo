@@ -268,6 +268,68 @@ public class StudentsController(
         return Ok(ToDto(student, email));
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("{id}", Name = "V2_DeleteStudent")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteStudent(Guid id)
+    {
+        if (id == Guid.Empty)
+        {
+            logger.LogWarning("Student delete REJECTED: invalid id {StudentId} by user {Actor}", id, Actor);
+            return BadRequest($"Not accepted ID {id}");
+        }
+
+        // Tracked on purpose: the profile is removed below.
+        var student = await db.Students.FirstOrDefaultAsync(s => s.StudentId == id);
+        if (student is null)
+        {
+            // Deleting a non-existent id can be probing. Admin accounts have
+            // no Student profile, so this also refuses to delete admins here.
+            logger.LogWarning("Student delete REJECTED: id {StudentId} not found - user {Actor}", id, Actor);
+            return NotFound($"Student with ID {id} not found.");
+        }
+
+        // The account and its profile must disappear together: a profile
+        // without its Identity account would break every read endpoint.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        var user = await userManager.FindByIdAsync(id.ToString());
+        if (user is null)
+        {
+            // Impossible in practice (the profile's FK guarantees the
+            // account), but a half-deleted state must never be committed.
+            logger.LogError("Student delete FAILED: id {StudentId} has a profile but no Identity account", id);
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                "The account could not be deleted, please try again.");
+        }
+
+        db.Students.Remove(student);
+        await db.SaveChangesAsync();
+
+        var deleteResult = await userManager.DeleteAsync(user);
+        if (!deleteResult.Succeeded)
+        {
+            // Identity error codes only; nothing is committed.
+            var errors = string.Join("; ",
+                deleteResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
+
+            logger.LogError("Student delete FAILED: identity refused to delete {StudentId}: {Errors}",
+                id, errors);
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                "The account could not be deleted, please try again.");
+        }
+
+        // Both records staged: now the removal becomes permanent.
+        await transaction.CommitAsync();
+
+        logger.LogInformation("Student deleted: {StudentId} {Name} by user {Actor}",
+            id, student.Name, Actor);
+
+        return NoContent();
+    }
+
     // This controller manages Student accounts only: the role is constant,
     // which also avoids a GetRolesAsync call per student inside loops.
     private static StudentDto ToDto(Student s, string email) => new()
