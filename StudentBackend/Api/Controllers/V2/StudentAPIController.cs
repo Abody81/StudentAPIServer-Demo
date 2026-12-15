@@ -1,11 +1,13 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StudentBackend.Entities;
 using StudentBackend.Infrastructure;
 using StudentShared;
+using StudentShared.Requests;
 using System.Security.Claims;
 
 namespace StudentBackend.Api.Controllers.V2;
@@ -22,6 +24,7 @@ namespace StudentBackend.Api.Controllers.V2;
 [Route("api/v{version:apiVersion}/Students")]
 public class StudentsController(
     StudentsDbContext db,
+    UserManager<AppUser> userManager,
     IAuthorizationService authorizationService,
     ILogger<StudentsController> logger) : ControllerBase
 {
@@ -127,6 +130,99 @@ public class StudentsController(
         return Ok(student);
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpPost(Name = "V2_AddStudent")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentRequest request)
+    {
+        // Same data rules as V1.
+        if (string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
+        {
+            logger.LogWarning("Student create REJECTED: invalid data by user {Actor}", Actor);
+            return BadRequest("Invalid student data.");
+        }
+
+        // Admins have no Student profile, so creating one here would
+        // corrupt the data shape. This endpoint is for Student accounts.
+        if (!string.Equals(request.Role, "Student", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning("Student create REJECTED: non-student role '{Role}' by user {Actor}",
+                request.Role, Actor);
+            return BadRequest("Only the Student role can be created here.");
+        }
+
+        // Uniqueness through UserManager so Identity's own email
+        // normalization decides what counts as "the same" address.
+        if (await userManager.FindByEmailAsync(request.Email) is not null)
+        {
+            logger.LogWarning("Student create REJECTED: duplicate email {MaskedEmail} by user {Actor}",
+                MaskEmail(request.Email), Actor);
+            return Conflict($"An account with email '{request.Email}' already exists.");
+        }
+
+        // Two linked records (Identity account + Student profile) must be
+        // created atomically: an account without a profile would break every
+        // read endpoint above. Identity saves through the same scoped
+        // DbContext, so its saves join this transaction too.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        var user = new AppUser
+        {
+            UserName = request.Email,
+            Email = request.Email,
+            EmailConfirmed = true
+        };
+
+        var createResult = await userManager.CreateAsync(user, request.Password);
+        if (!createResult.Succeeded)
+        {
+            // Identity error codes only - the password itself must never
+            // appear in the logs.
+            var errors = string.Join("; ",
+                createResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
+
+            logger.LogError("Student create FAILED: identity rejected account for {MaskedEmail}: {Errors}",
+                MaskEmail(request.Email), errors);
+            return BadRequest("The account could not be created. Check the request data.");
+        }
+
+        var roleResult = await userManager.AddToRoleAsync(user, "Student");
+        if (!roleResult.Succeeded)
+        {
+            var errors = string.Join("; ",
+                roleResult.Errors.Select(error => $"{error.Code}: {error.Description}"));
+
+            logger.LogError("Student create FAILED: role assignment failed for {MaskedEmail}: {Errors}",
+                MaskEmail(request.Email), errors);
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                "The account could not be created, please try again.");
+        }
+
+        var student = new Student
+        {
+            StudentId = user.Id,
+            Name = request.Name,
+            Age = request.Age,
+            Grade = request.Grade
+        };
+
+        db.Students.Add(student);
+        await db.SaveChangesAsync();
+
+        // Only now, with both records staged, does anything become permanent.
+        await transaction.CommitAsync();
+
+        logger.LogInformation("Student created: {StudentId} {Name} by user {Actor}",
+            user.Id, request.Name, Actor);
+
+        return CreatedAtRoute(
+            "V2_GetStudentById",
+            new { version = "2.0", id = user.Id },
+            ToDto(student, user.Email!));
+    }
+
     // This controller manages Student accounts only: the role is constant,
     // which also avoids a GetRolesAsync call per student inside loops.
     private static StudentDto ToDto(Student s, string email) => new()
@@ -143,4 +239,23 @@ public class StudentsController(
     // user's claims - the same claims the rate limiter partitions by.
     private string Actor =>
         $"{User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous"} ({User.FindFirstValue(ClaimTypes.Role) ?? "no-role"})";
+
+    // Same masking rule as the auth controller: emails stay recognizable
+    // in the audit trail without spreading full PII through logs.
+    private static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        if (at <= 0) return "***";
+
+        if (at <= 3)
+            return string.Concat("***".AsSpan(), email.AsSpan(at));
+
+        return string.Create(email.Length, (email, at), static (span, state) =>
+        {
+            var (src, atIdx) = state;
+            src.AsSpan(0, 2).CopyTo(span);
+            span.Slice(2, atIdx - 2).Fill('*');
+            src.AsSpan(atIdx).CopyTo(span[atIdx..]);
+        });
+    }
 }
