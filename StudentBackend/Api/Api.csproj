@@ -6,9 +6,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UserSecretsId>c9b60e2e-4744-4d83-b748-669ad2aa8e63</UserSecretsId>
+    <!-- Asp.Versioning.OpenApi 10.2.x targets net10/Microsoft.OpenApi 2.x, while
+         Microsoft.AspNetCore.OpenApi 11 uses Microsoft.OpenApi 3.x. Versioned
+         documents are configured manually via AddApiExplorer + named AddOpenApi. -->
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
     <PackageReference Include="Asp.Versioning.Mvc" Version="10.2.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
@@ -18,8 +22,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Scalar.AspNetCore" Version="3.4.4" />
-    <PackageReference Include="Serilog.AspNetCore" Version="11.0.2-dev-02521" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.5.2" />
+    <PackageReference Include="Serilog.AspNetCore" Version="11.0.2-dev-02525" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
   </ItemGroup>
 

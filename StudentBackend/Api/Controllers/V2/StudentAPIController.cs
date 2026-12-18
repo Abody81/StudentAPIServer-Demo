@@ -141,6 +141,7 @@ public class StudentsController(
         {
             logger.LogError("Student create FAILED: role assignment failed for {MaskedEmail}: {Errors}",
                 EmailMasker.Mask(request.Email), roleResult.ToErrorSummary());
+                
             return StatusCode(StatusCodes.Status500InternalServerError,
                 "The account could not be created, please try again.");
         }

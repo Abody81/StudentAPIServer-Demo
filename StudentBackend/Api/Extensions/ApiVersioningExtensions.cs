@@ -22,6 +22,17 @@ public static class ApiVersioningExtensions
         })
         // Required for controller-based APIs: registers the application
         // model provider that reads [ApiVersion] from controllers (AV0013).
-        .AddMvc();
+        .AddMvc()
+        .AddApiExplorer(options =>
+        {
+            // Group versions as "v1", "v2", ... so they match OpenAPI
+            // document names and Scalar document routes.
+            options.GroupNameFormat = "'v'VVV";
+
+            // Replace the {version} route parameter with the real version
+            // in generated docs (e.g. /api/v2/Students instead of
+            // /api/v{version}/Students).
+            options.SubstituteApiVersionInUrl = true;
+        });
     }
 }
