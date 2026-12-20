@@ -9,7 +9,7 @@ public class AppUser : IdentityUser<Guid>
     // constructor a new account would get Guid.Empty and collide on insert.
     public AppUser()
     {
-        Id = Guid.NewGuid();
+        Id = Guid.CreateVersion7();
     }
 
     // --- Refresh token state (custom: Identity does not manage JWT refresh) ---
