@@ -1,4 +1,4 @@
-namespace StudentShared.Requests;
+namespace StudentShared.Requests.V1;
 
 public class CreateStudentRequest
 {

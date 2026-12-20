@@ -11,7 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 using StudentApi.Backend.Settings;
 using StudentBackend.Infrastructure;
 using StudentBackend.Api.Support;
-using StudentShared.Requests;
+using StudentShared.Requests.V2;
 using StudentShared.Responses;
 
 namespace StudentBackend.Api.Controllers.V2;
@@ -34,7 +34,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("login")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
+    public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequestV2 request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -71,7 +71,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("refresh")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<ActionResult<LoginResponse>> Refresh([FromBody] RefreshRequest request)
+    public async Task<ActionResult<LoginResponse>> Refresh([FromBody] RefreshRequestV2 request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -121,7 +121,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("logout")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<IActionResult> Logout([FromBody] LogoutRequest request)
+    public async Task<IActionResult> Logout([FromBody] LogoutRequestV2 request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 

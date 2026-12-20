@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using StudentBackend.Api.Models;
 using StudentBackend.Entities;
 using StudentBackend.Infrastructure;
 using StudentBackend.Api.Support;
 using StudentShared;
-using StudentShared.Requests;
+using StudentShared.Requests.V2;
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace StudentBackend.Api.Controllers.V2;
 
@@ -104,17 +106,12 @@ public class StudentsController(
     [HttpPost(Name = "V2_AddStudent")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentV2Request request)
+    [ProducesResponseType(typeof(ConflictProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentRequestV2 request)
     {
         if (string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
             return BadRequest("Invalid student data.");
-        }
-
-        if (await userManager.FindByEmailAsync(request.Email) is not null)
-        {
-            return Conflict($"An account with email '{request.Email}' already exists.");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -129,11 +126,7 @@ public class StudentsController(
         var createResult = await userManager.CreateAsync(user, request.Password);
         if (!createResult.Succeeded)
         {
-            // Identity error codes only - the password itself must never
-            // appear in the logs.
-            logger.LogError("Student create FAILED: identity rejected account for {MaskedEmail}: {Errors}",
-                EmailMasker.Mask(request.Email), createResult.ToErrorSummary());
-            return BadRequest("The account could not be created. Check the request data.");
+            return MapCreateStudentIdentityFailure(createResult, request.Email);
         }
 
         var roleResult = await userManager.AddToRoleAsync(user, "Student");
@@ -174,7 +167,7 @@ public class StudentsController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<StudentDto>> UpdateStudent(Guid id, UpdateStudentRequest request)
+    public async Task<ActionResult<StudentDto>> UpdateStudent(Guid id, UpdateStudentRequestV2 request)
     {
         if (id == Guid.Empty || string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
@@ -260,6 +253,121 @@ public class StudentsController(
             id, student.Name, Actor);
 
         return NoContent();
+    }
+
+    private ActionResult<StudentDto> MapCreateStudentIdentityFailure(
+        IdentityResult createResult,
+        string email)
+    {
+        if (CheckPassword(createResult, email) is { } passwordFailure)
+        {
+            return passwordFailure;
+        }
+
+        if (CheckEmail(createResult, email) is { } emailFailure)
+        {
+            return emailFailure;
+        }
+
+        logger.LogError(
+            "Student create FAILED: unexpected identity errors for {MaskedEmail}: {ErrorCodes}",
+            EmailMasker.Mask(email),
+            string.Join(", ", createResult.Errors.Select(e => e.Code)));
+
+        return Problem(
+            statusCode: StatusCodes.Status500InternalServerError,
+            detail: "The account could not be created, please try again.");
+    }
+
+    private ActionResult<StudentDto>? CheckPassword(
+        IdentityResult createResult,
+        string email)
+    {
+        var passwordErrors = createResult.Errors
+            .Where(error => error.Code
+                is nameof(IdentityErrorDescriber.PasswordTooShort)
+                or nameof(IdentityErrorDescriber.PasswordRequiresDigit)
+                or nameof(IdentityErrorDescriber.PasswordRequiresLower)
+                or nameof(IdentityErrorDescriber.PasswordRequiresUpper)
+                or nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric)
+                or nameof(IdentityErrorDescriber.PasswordRequiresUniqueChars))
+            .ToList();
+
+        if (passwordErrors.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var error in passwordErrors)
+        {
+            ModelState.AddModelError("Password", error.Description);
+        }
+
+        logger.LogWarning(
+            "Student create REJECTED for {MaskedEmail}: {ErrorCodes}",
+            EmailMasker.Mask(email),
+            string.Join(", ", passwordErrors.Select(e => e.Code)));
+
+        return ValidationProblem(ModelState);
+    }
+
+    private ActionResult<StudentDto>? CheckEmail(
+        IdentityResult createResult,
+        string email)
+    {
+        IdentityError? duplicate = null;
+        IdentityError? emailError = null;
+
+        outer: foreach (var error in createResult.Errors)
+        {
+            switch (error.Code)
+            {
+                case nameof(IdentityErrorDescriber.DuplicateEmail):
+                case nameof(IdentityErrorDescriber.DuplicateUserName):
+                    duplicate ??= error;
+                    break outer;
+
+                case nameof(IdentityErrorDescriber.InvalidEmail):
+                case nameof(IdentityErrorDescriber.InvalidUserName):
+                    emailError = error;
+                    break outer;
+            }
+        }
+
+        if (duplicate is not null)
+        {
+            logger.LogWarning(
+                "Student create CONFLICT for {MaskedEmail}: {ErrorCode}",
+                EmailMasker.Mask(email), duplicate.Code);
+
+            const string duplicateMessage = "An account with this email already exists.";
+
+            var conflictResult = Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                detail: duplicateMessage);
+
+            var conflictProblem = (ProblemDetails)conflictResult.Value!;
+            conflictProblem.Extensions["errors"] = new Dictionary<string, string[]>
+            {
+                ["Email"] = [duplicateMessage]
+            };
+
+            return conflictResult;
+        }
+
+        if (emailError == null)
+        {
+            return null;
+        }
+
+        ModelState.AddModelError("Email", emailError.Description);
+
+        logger.LogWarning(
+            "Student create REJECTED for {MaskedEmail}: {ErrorCodes}",
+            EmailMasker.Mask(email),
+            emailError.Code);
+
+        return ValidationProblem(ModelState);
     }
 
     // This controller manages Student accounts only: the role is constant,

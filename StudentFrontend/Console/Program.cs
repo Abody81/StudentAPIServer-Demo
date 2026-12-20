@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using StudentShared;
-using StudentShared.Requests;
+using StudentShared.Requests.V1;
 using StudentShared.Responses;
 
 var handler = new HttpClientHandler

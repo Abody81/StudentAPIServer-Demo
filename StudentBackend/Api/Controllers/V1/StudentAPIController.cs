@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using StudentShared;
-using StudentShared.Requests;
+using StudentShared.Requests.V1;
 using StudentApi.Backend.Models;
 
 namespace StudentBackend.API.Controllers.V1

@@ -4,7 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using StudentApi.DataSimulation;
-using StudentShared.Requests;
+using StudentShared.Requests.V1;
 using System.Security.Cryptography;
 using StudentShared.Responses;
 using StudentApi.Backend.Models;
