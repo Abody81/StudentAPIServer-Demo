@@ -59,5 +59,6 @@ public static class ProblemDetailsExtensions
     }
 
     internal static bool IsV2Request(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api/v2", StringComparison.OrdinalIgnoreCase);
+        request.Path.StartsWithSegments("/api/v2", StringComparison.OrdinalIgnoreCase) ||
+        request.Path.StartsWithSegments("/api/v2.0", StringComparison.OrdinalIgnoreCase);
 }

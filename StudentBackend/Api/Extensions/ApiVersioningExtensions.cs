@@ -1,6 +1,4 @@
 using Asp.Versioning;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using StudentApi.Backend.Versioning;
 
 namespace StudentApi.Backend.Extensions;
 
@@ -36,10 +34,5 @@ public static class ApiVersioningExtensions
             // /api/v{version}/Students).
             options.SubstituteApiVersionInUrl = true;
         });
-
-        // Accept major-only public URLs such as /api/v2. The default parser
-        // also accepts /api/v2.0, which is not part of the public contract.
-        services.Replace(
-            ServiceDescriptor.Singleton<IApiVersionParser, MajorOnlyApiVersionParser>());
     }
 }
