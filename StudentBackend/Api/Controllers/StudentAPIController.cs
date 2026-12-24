@@ -158,7 +158,7 @@ public class StudentsController(
 
         return CreatedAtRoute(
             "GetStudentById",
-            new { version = "2.0", id = user.Id },
+            new { version = "2", id = user.Id },
             ToDto(student, user.Email!));
     }
 
