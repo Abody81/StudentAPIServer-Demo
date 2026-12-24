@@ -9,7 +9,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.AddAuditLogging();                // Serilog: console + app/warnings/errors files
 builder.AddJwtAuthentication();           // JWT bearer + StudentOwnerOrAdmin policy
 builder.Services.AddApiRateLimiting();    // AuthLimiter / ApiLimiter / HeavyLimiter
-builder.Services.AddApiVersioningSupport(); // URL-segment versioning: v1 default, /api/v2/...
+builder.Services.AddApiVersioningSupport(); // URL-segment versioning: /api/v2 and /api/v2.0
 builder.Services.AddCustomProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();

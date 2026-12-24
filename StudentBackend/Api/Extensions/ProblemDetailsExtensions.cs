@@ -8,7 +8,7 @@ namespace StudentApi.Backend.Extensions;
 
 public static class ProblemDetailsExtensions
 {
-    // Central ProblemDetails configuration (RFC 9457) for the unified V2
+    // Central ProblemDetails configuration (RFC 9457) for the API
     // error response contract. Controllers, automatic validation and the
     // middleware handlers all share this customization.
     public static IServiceCollection AddCustomProblemDetails(this IServiceCollection services)
@@ -39,12 +39,6 @@ public static class ProblemDetailsExtensions
         {
             var http = context.HttpContext;
 
-            // V2 only: V1 keeps its legacy response contract.
-            if (!IsV2Request(http.Request))
-            {
-                return;
-            }
-
             var problemDetailsService = http.RequestServices.GetRequiredService<IProblemDetailsService>();
 
             await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
@@ -57,8 +51,4 @@ public static class ProblemDetailsExtensions
             });
         });
     }
-
-    internal static bool IsV2Request(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api/v2", StringComparison.OrdinalIgnoreCase) ||
-        request.Path.StartsWithSegments("/api/v2.0", StringComparison.OrdinalIgnoreCase);
 }

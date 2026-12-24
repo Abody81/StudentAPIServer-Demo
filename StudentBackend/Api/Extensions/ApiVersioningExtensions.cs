@@ -8,24 +8,22 @@ public static class ApiVersioningExtensions
     {
         services.AddApiVersioning(options =>
         {
-           // Keep existing unversioned V1 routes working. Requests without
-           // an explicit API version use 1.0 instead of being rejected.
-            options.DefaultApiVersion = new ApiVersion(1, 0);
-            options.AssumeDefaultVersionWhenUnspecified = true;     
-            options.ReportApiVersions = true;
-            
-            options.Policies.Deprecate(1.0)
-            .Effective(2026, 12, 14);   // when v1 became deprecated
+            // Public URLs are explicitly versioned (/api/v2, /api/v2.0), so
+            // read the version from the URL segment only.
+            options.ApiVersionReader = new UrlSegmentApiVersionReader();
 
-            options.Policies.Sunset(1.0)
-            .Effective(2027, 12, 1);
+            // Requests without a version are not assumed to be a specific API
+            // version. The default still points at the current API version.
+            options.DefaultApiVersion = new ApiVersion(2, 0);
+            options.AssumeDefaultVersionWhenUnspecified = false;
+            options.ReportApiVersions = true;
         })
         // Required for controller-based APIs: registers the application
         // model provider that reads [ApiVersion] from controllers (AV0013).
         .AddMvc()
         .AddApiExplorer(options =>
         {
-            // Group versions as "v1", "v2", ... so they match OpenAPI
+            // Group versions as "v2", "v2.1", ... so they match OpenAPI
             // document names and Scalar document routes.
             options.GroupNameFormat = "'v'VVV";
 
