@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace StudentBackend.Api.Controllers;
 
-[ApiVersion("2.0")]
+[ApiVersion("1.0")]
 [ApiController]
 [Authorize]
 [EnableRateLimiting("ApiLimiter")]
@@ -158,7 +158,7 @@ public class StudentsController(
 
         return CreatedAtRoute(
             "GetStudentById",
-            new { version = "2", id = user.Id },
+            new { version = "1", id = user.Id },
             ToDto(student, user.Email!));
     }
 

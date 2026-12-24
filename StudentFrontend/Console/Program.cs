@@ -38,7 +38,7 @@ async Task<LoginResponse?> SignInAsync(string email, string password)
 {
     try
     {
-        using var signInResponse = await client.PostAsJsonAsync("api/v2/auth/login", new LoginRequest(email, password));
+        using var signInResponse = await client.PostAsJsonAsync("api/v1/auth/login", new LoginRequest(email, password));
 
         if (!signInResponse.IsSuccessStatusCode)
         {
@@ -149,7 +149,7 @@ while (true)
 
         try
         {
-            using var profileResponse = await client.GetAsync($"api/v2/Students/{loginData!.UserId}");
+            using var profileResponse = await client.GetAsync($"api/v1/Students/{loginData!.UserId}");
 
             if (profileResponse.IsSuccessStatusCode)
             {
@@ -187,7 +187,7 @@ while (true)
 
         try
         {
-            using var allResponse = await client.GetAsync("api/v2/Students/All");
+            using var allResponse = await client.GetAsync("api/v1/Students/All");
 
             if (allResponse.IsSuccessStatusCode)
             {
@@ -277,7 +277,7 @@ while (true)
 
         try
         {
-            using var refreshResponse = await client.PostAsJsonAsync("api/v2/auth/refresh",
+            using var refreshResponse = await client.PostAsJsonAsync("api/v1/auth/refresh",
                 new RefreshRequest(loginData!.UserId, loginData.RefreshToken));
 
             if (refreshResponse.IsSuccessStatusCode)
@@ -400,7 +400,7 @@ async Task AddStudentAsync()
 
     try
     {
-        using var addResponse = await client.PostAsJsonAsync("api/v2/Students",
+        using var addResponse = await client.PostAsJsonAsync("api/v1/Students",
             new CreateStudentRequest
             {
                 Name = name,
@@ -475,7 +475,7 @@ async Task UpdateStudentAsync()
 
     try
     {
-        using var updateResponse = await client.PutAsJsonAsync($"api/v2/Students/{updateId.Value}",
+        using var updateResponse = await client.PutAsJsonAsync($"api/v1/Students/{updateId.Value}",
             new UpdateStudentRequest
             {
                 Name = newName,
@@ -539,7 +539,7 @@ async Task DeleteStudentAsync()
 
     try
     {
-        using var deleteResponse = await client.DeleteAsync($"api/v2/Students/{deleteId.Value}");
+        using var deleteResponse = await client.DeleteAsync($"api/v1/Students/{deleteId.Value}");
 
         if (deleteResponse.StatusCode == HttpStatusCode.NoContent)
         {

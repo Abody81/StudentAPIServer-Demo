@@ -8,13 +8,13 @@ public static class ApiVersioningExtensions
     {
         services.AddApiVersioning(options =>
         {
-            // Public URLs are explicitly versioned (/api/v2, /api/v2.0), so
+            // Public URLs are explicitly versioned (/api/v1, /api/v1.0), so
             // read the version from the URL segment only.
             options.ApiVersionReader = new UrlSegmentApiVersionReader();
 
             // Requests without a version are not assumed to be a specific API
             // version. The default still points at the current API version.
-            options.DefaultApiVersion = new ApiVersion(2, 0);
+            options.DefaultApiVersion = new ApiVersion(1, 0);
             options.AssumeDefaultVersionWhenUnspecified = false;
             options.ReportApiVersions = true;
         })
@@ -23,12 +23,12 @@ public static class ApiVersioningExtensions
         .AddMvc()
         .AddApiExplorer(options =>
         {
-            // Group versions as "v2", "v2.1", ... so they match OpenAPI
+            // Group versions as "v1", "v1.1", ... so they match OpenAPI
             // document names and Scalar document routes.
             options.GroupNameFormat = "'v'VVV";
 
             // Replace the {version} route parameter with the real version
-            // in generated docs (e.g. /api/v2/Students instead of
+            // in generated docs (e.g. /api/v1/Students instead of
             // /api/v{version}/Students).
             options.SubstituteApiVersionInUrl = true;
         });

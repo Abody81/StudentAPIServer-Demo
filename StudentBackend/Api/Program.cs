@@ -9,7 +9,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.AddAuditLogging();                // Serilog: console + app/warnings/errors files
 builder.AddJwtAuthentication();           // JWT bearer + StudentOwnerOrAdmin policy
 builder.Services.AddApiRateLimiting();    // AuthLimiter / ApiLimiter / HeavyLimiter
-builder.Services.AddApiVersioningSupport(); // URL-segment versioning: /api/v2 and /api/v2.0
+builder.Services.AddApiVersioningSupport(); // URL-segment versioning: /api/v1 and /api/v1.0
 builder.Services.AddCustomProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
@@ -32,7 +32,7 @@ if (app.Environment.IsDevelopment())
             options.AddDocument(
                 description.GroupName,
                 title: description.GroupName,
-                isDefault: description.GroupName == "v2");
+                isDefault: description.GroupName == "v1");
         }
 
         options.EnablePersistentAuthentication();

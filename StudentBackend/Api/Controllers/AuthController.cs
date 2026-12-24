@@ -16,7 +16,7 @@ using StudentShared.Responses;
 
 namespace StudentBackend.Api.Controllers;
 
-[ApiVersion("2.0")]
+[ApiVersion("1.0")]
 [ApiController]
 [Route("api/v{version:apiVersion}/auth")]
 public class AuthController(UserManager<AppUser> userManager, IOptions<JwtSettings> jwtSettings,

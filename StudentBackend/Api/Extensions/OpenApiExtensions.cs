@@ -6,13 +6,13 @@ namespace StudentApi.Backend.Extensions;
 /// <summary>
 /// OpenAPI document generation with a Bearer (JWT) security scheme so the
 /// generated document/scalar UI knows the API expects an Authorization header.
-/// One OpenAPI document is generated for the current API version (v2).
+/// One OpenAPI document is generated for the current API version (v1).
 /// </summary>
 public static class OpenApiExtensions
 {
     public static void AddOpenApiDocs(this IServiceCollection services)
     {
-        AddVersionedDocument(services, "v2");
+        AddVersionedDocument(services, "v1");
     }
 
     private static void AddVersionedDocument(IServiceCollection services, string documentName)
