@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using StudentShared;
-using StudentShared.Requests.V1;
+using StudentShared.Requests.V2;
 using StudentShared.Responses;
 
 var handler = new HttpClientHandler
@@ -38,7 +38,7 @@ async Task<LoginResponse?> SignInAsync(string email, string password)
 {
     try
     {
-        using var signInResponse = await client.PostAsJsonAsync("api/auth/login", new LoginRequest(email, password));
+        using var signInResponse = await client.PostAsJsonAsync("api/v2/auth/login", new LoginRequestV2(email, password));
 
         if (!signInResponse.IsSuccessStatusCode)
         {
@@ -80,13 +80,13 @@ while (true)
     if (devChoice == "1")
     {
         email = "A@g.com";
-        password = "admin123";
+        password = "Admin123!";
     }
 
     if (devChoice == "2")
     {
         email = "S@g.com";
-        password = "s123";
+        password = "Student123!";
     }
 
     if (devChoice == "3")
@@ -136,6 +136,7 @@ Console.WriteLine("Write 2 to get all student profiles (admin only): ");
 Console.WriteLine("Write 3 to add new student (admin only): ");
 Console.WriteLine("Write 4 to update student (admin only): ");
 Console.WriteLine("Write 5 to renew access token: ");
+Console.WriteLine("Write 6 to delete student (admin only): ");
 
 while (true)
 {
@@ -148,7 +149,7 @@ while (true)
 
         try
         {
-            using var profileResponse = await client.GetAsync($"api/Students/{loginData!.UserId}");
+            using var profileResponse = await client.GetAsync($"api/v2/Students/{loginData!.UserId}");
 
             if (profileResponse.IsSuccessStatusCode)
             {
@@ -186,7 +187,7 @@ while (true)
 
         try
         {
-            using var allResponse = await client.GetAsync("api/Students/All");
+            using var allResponse = await client.GetAsync("api/v2/Students/All");
 
             if (allResponse.IsSuccessStatusCode)
             {
@@ -276,8 +277,8 @@ while (true)
 
         try
         {
-            using var refreshResponse = await client.PostAsJsonAsync("api/auth/refresh",
-                new RefreshRequest(loginData!.UserId, loginData.RefreshToken));
+            using var refreshResponse = await client.PostAsJsonAsync("api/v2/auth/refresh",
+                new RefreshRequestV2(loginData!.UserId, loginData.RefreshToken));
 
             if (refreshResponse.IsSuccessStatusCode)
             {
@@ -307,28 +308,27 @@ while (true)
         Console.WriteLine();
     }
 
-void PrintCancelled(string operation) =>
-    Console.WriteLine($"\n{operation} cancelled.");
-
-// Reads the role choice; returns null when the user cancels.
-string? ReadRoleOrCancel()
-{
-    while (true)
+    if (Input == "6")
     {
-        var roleChoice = ReadLineOrCancel("Role (1 = Student, 2 = Admin): ");
+        try
+        {
+            await DeleteStudentAsync();
+        }
+        catch (HttpRequestException)
+        {
+            Console.WriteLine("\nLost connection to the API server.");
+        }
+        catch (TaskCanceledException)
+        {
+            Console.WriteLine("\nThe API server stopped responding (timeout).");
+        }
 
-        if (roleChoice is null)
-            return null;
-
-        if (roleChoice == "1")
-            return "Student";
-
-        if (roleChoice == "2")
-            return "Admin";
-
-        Console.WriteLine("Please enter 1 for Student or 2 for Admin.");
+        Console.WriteLine();
     }
 }
+
+void PrintCancelled(string operation) =>
+    Console.WriteLine($"\n{operation} cancelled.");
 
 // Reads a line of input; returns null when the user types "c" or "cancel" to abort the current operation.
 string? ReadLineOrCancel(string prompt)
@@ -360,6 +360,23 @@ int? ReadIntOrCancel(string prompt, int min)
     }
 }
 
+// Reads a student GUID; returns null when the user cancels.
+Guid? ReadGuidOrCancel(string prompt)
+{
+    while (true)
+    {
+        var input = ReadLineOrCancel(prompt);
+
+        if (input is null)
+            return null;
+
+        if (Guid.TryParse(input, out var value) && value != Guid.Empty)
+            return value;
+
+        Console.WriteLine("Please enter a valid student ID (GUID).");
+    }
+}
+
 async Task AddStudentAsync()
 {
     Console.WriteLine("\n(Type 'c' at any prompt to cancel)");
@@ -379,29 +396,37 @@ async Task AddStudentAsync()
     var password = ReadLineOrCancel("Password: ");
     if (password is null) { PrintCancelled("Add student"); return; }
 
-    var role = ReadRoleOrCancel();
-    if (role is null) { PrintCancelled("Add student"); return; }
-
     client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
     try
     {
-        using var addResponse = await client.PostAsJsonAsync("api/Students",
-            new CreateStudentRequest
+        using var addResponse = await client.PostAsJsonAsync("api/v2/Students",
+            new CreateStudentRequestV2
             {
                 Name = name,
                 Age = age.Value,
                 Grade = grade.Value,
                 Email = email,
-                Password = password,
-                Role = role
+                Password = password
             });
 
         if (addResponse.IsSuccessStatusCode)
         {
+            var created = await addResponse.Content.ReadFromJsonAsync<StudentDto>();
+
             Console.ForegroundColor = ConsoleColor.Green;
             Console.WriteLine("\nStudent added successfully!");
             Console.ResetColor();
+
+            if (created is not null)
+            {
+                Console.WriteLine($"ID:     {created.Id}");
+                Console.WriteLine($"Name:   {created.Name}");
+                Console.WriteLine($"Age:    {created.Age}");
+                Console.WriteLine($"Grade:  {created.Grade}");
+                Console.WriteLine($"Email:  {created.Email}");
+                Console.WriteLine($"Role:   {created.Role}");
+            }
         }
         else if (addResponse.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -434,7 +459,7 @@ async Task UpdateStudentAsync()
 {
     Console.WriteLine("\n(Type 'c' at any prompt to cancel)");
 
-    var updateId = ReadIntOrCancel("Student ID to update: ", 1);
+    var updateId = ReadGuidOrCancel("Student ID to update: ");
     if (updateId is null) { PrintCancelled("Update student"); return; }
 
     var newName = ReadLineOrCancel("Name: ");
@@ -450,8 +475,8 @@ async Task UpdateStudentAsync()
 
     try
     {
-        using var updateResponse = await client.PutAsJsonAsync($"api/Students/{updateId.Value}",
-            new UpdateStudentRequest
+        using var updateResponse = await client.PutAsJsonAsync($"api/v2/Students/{updateId.Value}",
+            new UpdateStudentRequestV2
             {
                 Name = newName,
                 Age = newAge.Value,
@@ -460,9 +485,21 @@ async Task UpdateStudentAsync()
 
         if (updateResponse.IsSuccessStatusCode)
         {
+            var updated = await updateResponse.Content.ReadFromJsonAsync<StudentDto>();
+
             Console.ForegroundColor = ConsoleColor.Green;
             Console.WriteLine("\nStudent updated successfully!");
             Console.ResetColor();
+
+            if (updated is not null)
+            {
+                Console.WriteLine($"ID:     {updated.Id}");
+                Console.WriteLine($"Name:   {updated.Name}");
+                Console.WriteLine($"Age:    {updated.Age}");
+                Console.WriteLine($"Grade:  {updated.Grade}");
+                Console.WriteLine($"Email:  {updated.Email}");
+                Console.WriteLine($"Role:   {updated.Role}");
+            }
         }
         else if (updateResponse.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -491,4 +528,48 @@ async Task UpdateStudentAsync()
     }
 }
 
+async Task DeleteStudentAsync()
+{
+    Console.WriteLine("\n(Type 'c' at any prompt to cancel)");
+
+    var deleteId = ReadGuidOrCancel("Student ID to delete: ");
+    if (deleteId is null) { PrintCancelled("Delete student"); return; }
+
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    try
+    {
+        using var deleteResponse = await client.DeleteAsync($"api/v2/Students/{deleteId.Value}");
+
+        if (deleteResponse.StatusCode == HttpStatusCode.NoContent)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("\nStudent deleted successfully!");
+            Console.ResetColor();
+        }
+        else if (deleteResponse.StatusCode == HttpStatusCode.Forbidden)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("\nAccess denied: deleting students requires an admin account.");
+            Console.ResetColor();
+        }
+        else if (deleteResponse.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Console.WriteLine("\nYour session is not authenticated. Please renew your access token (option 5) or log in again.");
+        }
+        else
+        {
+            Console.WriteLine($"\nFailed to delete student: {deleteResponse.StatusCode}");
+            var error = await deleteResponse.Content.ReadAsStringAsync();
+            Console.WriteLine(error);
+        }
+    }
+    catch (HttpRequestException)
+    {
+        Console.WriteLine("\nLost connection to the API server.");
+    }
+    catch (TaskCanceledException)
+    {
+        Console.WriteLine("\nThe API server stopped responding (timeout).");
+    }
 }
