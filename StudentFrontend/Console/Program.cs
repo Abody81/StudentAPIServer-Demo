@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using StudentShared;
-using StudentShared.Requests.V2;
+using StudentShared.Requests;
 using StudentShared.Responses;
 
 var handler = new HttpClientHandler
@@ -38,7 +38,7 @@ async Task<LoginResponse?> SignInAsync(string email, string password)
 {
     try
     {
-        using var signInResponse = await client.PostAsJsonAsync("api/v2/auth/login", new LoginRequestV2(email, password));
+        using var signInResponse = await client.PostAsJsonAsync("api/v2/auth/login", new LoginRequest(email, password));
 
         if (!signInResponse.IsSuccessStatusCode)
         {
@@ -278,7 +278,7 @@ while (true)
         try
         {
             using var refreshResponse = await client.PostAsJsonAsync("api/v2/auth/refresh",
-                new RefreshRequestV2(loginData!.UserId, loginData.RefreshToken));
+                new RefreshRequest(loginData!.UserId, loginData.RefreshToken));
 
             if (refreshResponse.IsSuccessStatusCode)
             {
@@ -401,7 +401,7 @@ async Task AddStudentAsync()
     try
     {
         using var addResponse = await client.PostAsJsonAsync("api/v2/Students",
-            new CreateStudentRequestV2
+            new CreateStudentRequest
             {
                 Name = name,
                 Age = age.Value,
@@ -476,7 +476,7 @@ async Task UpdateStudentAsync()
     try
     {
         using var updateResponse = await client.PutAsJsonAsync($"api/v2/Students/{updateId.Value}",
-            new UpdateStudentRequestV2
+            new UpdateStudentRequest
             {
                 Name = newName,
                 Age = newAge.Value,

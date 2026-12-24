@@ -1,13 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace StudentShared.Requests.V2;
+namespace StudentShared.Requests;
 
 /// <summary>
-/// V2 create-student request. Unlike V1 there is no Role field: the
-/// server always assigns the Student role, so a client can never pick
-/// any other role through this endpoint.
+/// Create-student request. There is no Role field: the server always
+/// assigns the Student role, so a client can never pick any other role
+/// through this endpoint.
 /// </summary>
-public class CreateStudentRequestV2
+public class CreateStudentRequest
 {
     [Required]
     public string Name { get; set; } = string.Empty;

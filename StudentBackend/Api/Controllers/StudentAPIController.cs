@@ -9,11 +9,11 @@ using StudentBackend.Entities;
 using StudentBackend.Infrastructure;
 using StudentBackend.Api.Support;
 using StudentShared;
-using StudentShared.Requests.V2;
+using StudentShared.Requests;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
-namespace StudentBackend.Api.Controllers.V2;
+namespace StudentBackend.Api.Controllers;
 
 [ApiVersion("2.0")]
 [ApiController]
@@ -28,7 +28,7 @@ public class StudentsController(
 {
     [Authorize(Roles = "Admin")]
     [EnableRateLimiting("HeavyLimiter")]
-    [HttpGet("All", Name = "V2_GetAllStudents")]
+    [HttpGet("All", Name = "GetAllStudents")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<StudentDto>>> GetAllStudents()
     {
@@ -38,7 +38,7 @@ public class StudentsController(
     }
 
     [Authorize(Roles = "Student")]
-    [HttpGet("Passed", Name = "V2_GetPassedStudents")]
+    [HttpGet("Passed", Name = "GetPassedStudents")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<StudentDto>>> GetPassedStudents()
     {
@@ -50,7 +50,7 @@ public class StudentsController(
     }
 
     [AllowAnonymous]
-    [HttpGet("AverageGrade", Name = "V2_GetAverageGrade")]
+    [HttpGet("AverageGrade", Name = "GetAverageGrade")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<double>> GetAverageGrade()
@@ -67,7 +67,7 @@ public class StudentsController(
         return Ok(averageGrade);
     }
 
-    [HttpGet("{id}", Name = "V2_GetStudentById")]
+    [HttpGet("{id}", Name = "GetStudentById")]
     [Authorize(Roles = "Student,Admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -103,11 +103,11 @@ public class StudentsController(
     }
 
     [Authorize(Roles = "Admin")]
-    [HttpPost(Name = "V2_AddStudent")]
+    [HttpPost(Name = "AddStudent")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ConflictProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
-    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentRequestV2 request)
+    public async Task<ActionResult<StudentDto>> AddStudent(CreateStudentRequest request)
     {
         if (string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
@@ -157,17 +157,17 @@ public class StudentsController(
             user.Id, request.Name, Actor);
 
         return CreatedAtRoute(
-            "V2_GetStudentById",
+            "GetStudentById",
             new { version = "2.0", id = user.Id },
             ToDto(student, user.Email!));
     }
 
     [Authorize(Roles = "Admin")]
-    [HttpPut("{id}", Name = "V2_UpdateStudent")]
+    [HttpPut("{id}", Name = "UpdateStudent")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<StudentDto>> UpdateStudent(Guid id, UpdateStudentRequestV2 request)
+    public async Task<ActionResult<StudentDto>> UpdateStudent(Guid id, UpdateStudentRequest request)
     {
         if (id == Guid.Empty || string.IsNullOrEmpty(request.Name) || request.Age < 0 || request.Grade < 0)
         {
@@ -205,7 +205,7 @@ public class StudentsController(
     }
 
     [Authorize(Roles = "Admin")]
-    [HttpDelete("{id}", Name = "V2_DeleteStudent")]
+    [HttpDelete("{id}", Name = "DeleteStudent")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

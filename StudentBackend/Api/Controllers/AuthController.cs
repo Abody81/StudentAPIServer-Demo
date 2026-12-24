@@ -11,10 +11,10 @@ using Microsoft.IdentityModel.Tokens;
 using StudentApi.Backend.Settings;
 using StudentBackend.Infrastructure;
 using StudentBackend.Api.Support;
-using StudentShared.Requests.V2;
+using StudentShared.Requests;
 using StudentShared.Responses;
 
-namespace StudentBackend.Api.Controllers.V2;
+namespace StudentBackend.Api.Controllers;
 
 [ApiVersion("2.0")]
 [ApiController]
@@ -34,7 +34,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("login")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequestV2 request)
+    public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -71,7 +71,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("refresh")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<ActionResult<LoginResponse>> Refresh([FromBody] RefreshRequestV2 request)
+    public async Task<ActionResult<LoginResponse>> Refresh([FromBody] RefreshRequest request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -121,7 +121,7 @@ ILogger<AuthController> logger) : ControllerBase
 
     [HttpPost("logout")]
     [EnableRateLimiting("AuthLimiter")]
-    public async Task<IActionResult> Logout([FromBody] LogoutRequestV2 request)
+    public async Task<IActionResult> Logout([FromBody] LogoutRequest request)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -160,7 +160,7 @@ ILogger<AuthController> logger) : ControllerBase
     private async Task<LoginResponse?> IssueNewTokenAsync(AppUser user)
     {
 
-        // Roles live in Identity now (not on the entity as in v1).
+        // Roles live in Identity (not on the Student profile entity).
        var roles = await userManager.GetRolesAsync(user);
 
         var claims = new List<Claim>

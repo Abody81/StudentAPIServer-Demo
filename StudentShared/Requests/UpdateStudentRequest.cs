@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace StudentShared.Requests.V2;
+namespace StudentShared.Requests;
 
-public class UpdateStudentRequestV2
+public class UpdateStudentRequest
 {
     [Required]
     public string Name { get; set; } = string.Empty;

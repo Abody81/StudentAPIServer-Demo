@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace StudentShared.Requests.V2;
+namespace StudentShared.Requests;
 
-public record LoginRequestV2(
+public record LoginRequest(
     [Required, EmailAddress] string Email,
     [Required] string Password);

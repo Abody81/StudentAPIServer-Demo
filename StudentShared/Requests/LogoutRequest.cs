@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace StudentShared.Requests.V2;
+namespace StudentShared.Requests;
 
-public record RefreshRequestV2(
+public record LogoutRequest(
     Guid Id,
     [Required] string RefreshToken);
