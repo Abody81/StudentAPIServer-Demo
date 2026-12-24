@@ -1,6 +1,6 @@
 @StudentAPi_HostAddress = http://localhost:5215
 
-GET {{StudentAPi_HostAddress}}/Students/
+GET {{StudentAPi_HostAddress}}/health
 Accept: application/json
 
 ###
